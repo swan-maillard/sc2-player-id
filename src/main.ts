@@ -1,261 +1,361 @@
-import "@fontsource/josefin-sans/latin-500";
-import "@fontsource/barlow/latin-400";
-import "@fontsource/barlow/latin-500";
-import "@fontsource/barlow-condensed/latin-500";
+import "@fontsource-variable/sofia-sans-extra-condensed/wght.css";
+import "@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css";
+import "@fontsource-variable/sofia-sans-semi-condensed/wght.css";
 import "./style.css";
 
-import { isTimeMarker, markerSeconds, type Race } from "./features";
-import {
-  EXAMPLES,
-  derive,
-  describeFeature,
-  describeGame,
-  formatLog,
-  parseLog,
-  renderFullGame,
-  renderPhaseBar,
-  renderPhaseLegend,
-  renderRace,
-  renderRates,
-  renderWindows,
-  tokenMeaning,
-  type Game,
-} from "./lab";
-import { rankLine, renderImportance, summarize, type ImportanceView, type Measure, type Order } from "./importanceChart";
-import { describeModel, renderModels, type ModelSort, type ModelsView } from "./modelsChart";
+import { EXAMPLES, MODELS } from "./data";
+import { parseName, PHASE_SPAN, rowLabel } from "./describe";
+import { PHASES, ceilActionsFromDuration, chunkifyActions, gameFeatures, phaseTotals, type Features, type Phase, type RateKey } from "./features";
+import { el, pct, plural } from "./format";
+import { IMPURITY, PERMUTATION } from "./importance";
+import { rankPlayers } from "./match";
+import { formatLog, parseLog } from "./parse";
+import { ROSTER, makeGame, profileOf, type Player } from "./roster";
+import { SPAN, signatureSvg, strokes } from "./signature";
+import { describeColumn, tapeSvg } from "./tape";
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-const ui = {
-  game: $<HTMLSelectElement>("game"),
-  race: $<HTMLSelectElement>("race"),
-  source: $("source"),
-  log: $<HTMLTextAreaElement>("log"),
-  errors: $("log-errors"),
-  windows: $("windows"),
-  phaseBar: $("phase-bar"),
-  phaseLegend: $("phase-legend"),
-  raceCells: $("race-cells"),
-  rates: $<HTMLTableElement>("rates"),
-  fullGame: $("full-game"),
-  explain: $("explain"),
-  detail: $("detail"),
-  detailName: $("detail-name"),
-  detailRanks: $("detail-ranks"),
-  impChart: $("imp-chart"),
-  impSummary: $("imp-summary"),
-  impOrder: $<HTMLSelectElement>("imp-order"),
-  impAll: $<HTMLInputElement>("imp-all"),
-  modelChart: $("model-chart"),
-  modelExplain: $("model-explain"),
-  modelSort: $<HTMLSelectElement>("model-sort"),
-  modelCv: $<HTMLInputElement>("model-cv"),
+type Source = "mystery" | "live" | "paste" | "real";
+
+const profiles = new Map(ROSTER.map((p) => [p.id, profileOf(p)]));
+const known = new Map(ROSTER.map((p) => {
+  const actions = makeGame(p, 101);
+  return [p.id, { actions, features: gameFeatures(actions, p.race) }];
+}));
+
+let source: Source = "mystery";
+let top = { actions: [] as string[], features: {} as Features };
+let answer: Player = ROSTER[0];
+let game = 0;
+let locked = false;
+let candidate: Player = ROSTER[1];
+let phase: Phase = "start";
+let column: RateKey | null = null;
+const tally = { games: 0, you: 0, model: 0 };
+
+// A fixed order, so the first game is always the same and a player doesn't come up twice in a row.
+const ORDER = [0, 4, 2, 5, 1, 3, 4, 0, 5, 3, 2, 1];
+
+/* ---------- top game ---------- */
+
+function setTop(actions: string[]): void {
+  top = { actions, features: gameFeatures(actions, "Protoss") };
+}
+
+function newMystery(): void {
+  answer = ROSTER[ORDER[game % ORDER.length]];
+  game++;
+  locked = false;
+  setTop(makeGame(answer, 500 + game));
+  draw(true);
+}
+
+function playedPhases(): Phase[] {
+  const totals = phaseTotals(chunkifyActions(ceilActionsFromDuration(top.actions)));
+  return PHASES.filter((p) => totals.durations[p] > 0);
+}
+
+/* ---------- live capture ---------- */
+
+let startedAt = 0;
+let ticker = 0;
+let lastWindow = 0;
+
+const recording = () => ticker !== 0;
+const elapsed = () => Math.min(SPAN, (performance.now() - startedAt) / 1000);
+
+function record(token: string): void {
+  if (!recording()) return;
+  top.actions.push(token);
+  const key = document.querySelector<HTMLElement>(`[data-token="${token}"]`) ?? document.querySelector<HTMLElement>(`[data-token="${token.replace(/0$/, "2")}"]`);
+  key?.classList.add("hit");
+  setTimeout(() => key?.classList.remove("hit"), 90);
+}
+
+function startRecording(): void {
+  setTop([]);
+  startedAt = performance.now();
+  lastWindow = 0;
+  (document.activeElement as HTMLElement | null)?.blur();
+  const loop = () => {
+    const now = elapsed();
+    // Same format as the dataset: a marker every 5 seconds.
+    while (lastWindow + 5 <= now) {
+      lastWindow += 5;
+      top.actions.push(`t${lastWindow}`);
+    }
+    setTop(top.actions);
+    draw();
+    if (now >= SPAN) return stopRecording();
+    ticker = requestAnimationFrame(loop);
+  };
+  ticker = requestAnimationFrame(loop);
+}
+
+function stopRecording(): void {
+  cancelAnimationFrame(ticker);
+  ticker = 0;
+  draw();
+}
+
+// e.code is the physical key, so the number row works without Shift on French keyboards too.
+addEventListener("keydown", (e) => {
+  if (!recording() || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const digit = e.code.match(/^(?:Digit|Numpad)(\d)$/)?.[1];
+  if (e.key === "Escape") return stopRecording();
+  if (digit) record(`hotkey${digit}${e.shiftKey ? 0 : 2}`);
+  else if (e.code === "Space") record("s");
+  else if (e.code === "KeyB") record("Base");
+  else return;
+  e.preventDefault();
+});
+
+function buildPad(): void {
+  const key = (label: string, token: string, cls = "") => {
+    const b = el("button", { type: "button", "data-token": token, class: cls }, label);
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      record(token);
+    });
+    return b;
+  };
+  $("pad").append(
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => key(String(n), `hotkey${n}2`)),
+    key("Base (B)", "Base", "wide"),
+    key("Select (space)", "s", "wide"),
+  );
+}
+
+/* ---------- drawing ---------- */
+
+const topName = () => {
+  if (source === "mystery") return locked ? answer.name : "Unknown";
+  if (source === "live") return "You";
+  if (source === "paste") return "Your log";
+  const ex = EXAMPLES.find((x) => x.id === $<HTMLSelectElement>("source").value)!;
+  return ex.player ? `Player ${ex.player}` : ex.id === "data-page" ? "Example" : ex.label.replace("Test game", "Test");
 };
 
-const CUSTOM = "custom";
-const first = EXAMPLES[0];
-let game: Game = { actions: [...first.actions], race: first.race, example: first };
-let history: string[][] = [];
-let selected: string | null = null;
-const importance: ImportanceView = { measure: "impurity", order: "rank", showAll: false, selected: null };
-const models: ModelsView = { sort: "test", showCv: false, selected: "rf-v1" };
+const pace = (actions: string[]) => {
+  const n = strokes(actions).length;
+  return `${plural(n, "action")} in the first minute`;
+};
 
-function fillGameSelect(): void {
-  const groups: [string, (id: string) => boolean][] = [
-    ["Training games, first actions", (id) => id.startsWith("train")],
-    ["Test games, first actions", (id) => id.startsWith("test")],
-    ["Other", (id) => id === "data-page"],
-  ];
-  for (const [label, keep] of groups) {
-    const group = document.createElement("optgroup");
-    group.label = label;
-    for (const ex of EXAMPLES.filter((e) => keep(e.id))) {
-      const opt = new Option(ex.player !== undefined ? `${ex.label}, player ${ex.player}` : ex.label, ex.id);
-      group.append(opt);
-    }
-    ui.game.append(group);
+function drawSignature(id: string, actions: string[], name: string, reveal: boolean): void {
+  const svg = $<SVGSVGElement>(id);
+  const { width, height } = svg.getBoundingClientRect();
+  if (!width) return;
+  const live = id === "sig-a" && recording();
+  const marks = strokes(actions, live ? elapsed() : undefined);
+  const narrow = width < 600;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("aria-label", `${name}: ${plural(marks.length, "action")} in the first minute.`);
+  let html = signatureSvg(marks, width, height, { left: narrow ? 18 : 28, keySize: narrow ? 13 : 17 });
+  if (live) {
+    const left = narrow ? 18 : 28;
+    const x = left + (elapsed() / SPAN) * (width - left - 4);
+    html += `<path class="head" d="M${x.toFixed(1)} 0V${height}"/>`;
   }
-  ui.game.append(new Option("Your own log", CUSTOM));
-}
-
-function render(explainWith?: string): void {
-  const d = derive(game);
-  ui.game.value = game.example?.id ?? CUSTOM;
-  ui.race.value = game.race;
-  ui.source.textContent = game.example
-    ? `Real log, first actions only. Source: ${game.example.source}.`
-    : "Your own log. It isn't a real game, but the numbers are computed exactly as the notebook would.";
-
-  renderWindows(ui.windows, d, selected);
-  renderPhaseBar(ui.phaseBar, d, selected);
-  renderPhaseLegend(ui.phaseLegend, d);
-  renderRace(ui.raceCells, d, selected, pickFeature);
-  renderRates(ui.rates, d, selected, pickFeature);
-  renderFullGame(ui.fullGame, game, d);
-
-  ui.explain.textContent = explainWith ?? (selected ? describeFeature(selected, game, d) : describeGame(game, d));
-  ui.detail.hidden = !selected;
-  if (selected) {
-    ui.detailName.textContent = selected;
-    ui.detailRanks.textContent = rankLine(selected);
+  svg.innerHTML = html;
+  if (reveal && !calm.matches) {
+    svg.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: 900, easing: "cubic-bezier(.3,0,.2,1)" });
   }
 }
 
-function renderImportanceChart(): void {
-  importance.selected = selected;
-  renderImportance(ui.impChart, importance, pickFeature);
-}
+function draw(revealA = false, revealB = false): void {
+  const bottom = known.get(candidate.id)!;
+  const nameA = topName();
+  $("name-a").textContent = nameA;
+  $("sub-a").textContent = recording() ? `${Math.floor(elapsed())} of 60 seconds` : pace(top.actions);
+  $("name-b").textContent = candidate.name;
+  $("sub-b").textContent = `${candidate.race}, ${pace(bottom.actions)}`;
+  // Before the drawings: it can show or hide controls, which changes the room they get.
+  drawCall();
+  drawSignature("sig-a", top.actions, nameA, revealA);
+  drawSignature("sig-b", bottom.actions, candidate.name, revealB);
 
-function renderModelChart(): void {
-  renderModels(ui.modelChart, models, (id) => {
-    models.selected = id;
-    renderModelChart();
-    ui.modelExplain.textContent = describeModel(id);
-  });
-}
-
-function pickFeature(name: string): void {
-  selected = selected === name ? null : name;
-  const focused = document.activeElement as HTMLElement | null;
-  const focusKey = focused?.dataset.feature;
-  const inChart = !!focused && ui.impChart.contains(focused);
-  render();
-  renderImportanceChart();
-  // Re-rendering replaces the buttons, so put focus back on the one that was pressed.
-  if (focusKey) {
-    const scope = inChart ? ui.impChart : document.querySelector(".visual")!;
-    scope.querySelector<HTMLElement>(`[data-feature="${focusKey}"]`)?.focus();
+  const tape = $<SVGSVGElement>("tape");
+  const box = tape.getBoundingClientRect();
+  if (box.width) {
+    tape.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+    tape.innerHTML = tapeSvg(top.features, bottom.features, phase, box.width, box.height);
+    tape.setAttribute("aria-label", `Actions per second in ${PHASE_SPAN[phase]}, ${nameA} above and ${candidate.name} below, for the ten hotkeys and five kinds of action.`);
   }
+  $("readout").textContent = column
+    ? describeColumn(column, phase, top.features, bottom.features, [nameA, candidate.name])
+    : "The line under each label is how much our random forest relied on it.";
 }
 
-function setActions(actions: string[], note?: string): void {
-  history.push(game.actions);
-  if (history.length > 200) history.shift();
-  game = { ...game, actions, example: null };
-  ui.log.value = formatLog(actions);
-  ui.errors.textContent = "";
-  render(note);
+function drawCall(): void {
+  const button = $<HTMLButtonElement>("main");
+  const verdict = $("verdict");
+  const played = playedPhases();
+  const showRanking = source === "mystery" ? locked : played.length > 0;
+  const ranked = showRanking ? rankPlayers(top.features, profiles, played) : [];
+  const nameOf = (id: string) => ROSTER.find((p) => p.id === id)!.name;
+
+  button.hidden = source === "paste" || source === "real";
+  $("pad").hidden = source !== "live";
+  $("paste").hidden = source !== "paste";
+  document.body.classList.toggle("is-locked", source === "mystery" && locked);
+
+  if (source === "mystery") {
+    button.textContent = locked ? "Next game" : `It's ${candidate.name}`;
+    const model = ranked[0]?.id === answer.id ? `The model got it${guess === answer.id ? " too" : ""}.` : ranked[0] ? `The model said ${nameOf(ranked[0].id)}.` : "";
+    verdict.textContent = !locked
+      ? "Same habits, same line. Go through the players, then call it."
+      : guess === answer.id
+        ? `Yes, that's ${answer.name}. ${model}`
+        : `No, it's ${answer.name}. ${model}`;
+  } else if (source === "live") {
+    button.textContent = recording() ? "Stop" : top.actions.length ? "Play again" : "Start";
+    verdict.textContent = recording()
+      ? "Number keys, space to select, B for the base. Shift and a number binds it."
+      : ranked.length ? `You play like ${nameOf(ranked[0].id)}.` : "You get one minute. Use the number keys as if you had an army on each.";
+  } else {
+    verdict.textContent = ranked.length ? `Closest to ${nameOf(ranked[0].id)}, but it's not one of the six.` : "No actions yet.";
+  }
+
+  // Once there's something to say, each player's row doubles as the model's answer.
+  document.querySelectorAll<HTMLElement>("#roster label").forEach((label) => {
+    const share = ranked.find((r) => r.id === label.dataset.id)?.share;
+    label.style.setProperty("--share", `${(share ?? 0) * 100}%`);
+    label.querySelector("b")!.textContent = share === undefined ? "" : pct(share, 0);
+  });
+  const t = $("tally");
+  t.hidden = source !== "mystery" || !tally.games;
+  t.textContent = `After ${plural(tally.games, "game")}: you ${tally.you}, model ${tally.model}`;
 }
 
-function lastMarker(actions: string[]): number {
-  for (let i = actions.length - 1; i >= 0; i--) if (isTimeMarker(actions[i])) return markerSeconds(actions[i]);
-  return 0;
+/* ---------- controls ---------- */
+
+let guess = "";
+
+function pickCandidate(id: string): void {
+  candidate = ROSTER.find((p) => p.id === id)!;
+  document.querySelectorAll<HTMLInputElement>('input[name="player"]').forEach((r) => (r.checked = r.value === id));
+  draw(false, true);
 }
 
-function addAction(token: string): void {
-  setActions([...game.actions, token]);
-  const d = derive(game);
-  const last = d.chunks[d.chunks.length - 1];
-  const where = d.dropped > 0 ? "It comes after t1500, so the notebook cuts it off." : last && last.end === last.start
-    ? `It sits in the open window after ${last.start} s, which counts as 1 second until the next marker.`
-    : "";
-  ui.explain.textContent = `Added ${token}: ${tokenMeaning(token)}. ${where}`;
+$("main").addEventListener("click", () => {
+  if (source === "live") return recording() ? stopRecording() : startRecording();
+  if (locked) return newMystery();
+  locked = true;
+  guess = candidate.id;
+  tally.games++;
+  if (guess === answer.id) tally.you++;
+  if (rankPlayers(top.features, profiles)[0].id === answer.id) tally.model++;
+  if (candidate !== answer) pickCandidate(answer.id);
+  else draw();
+});
+
+$("source").addEventListener("change", () => {
+  if (recording()) stopRecording();
+  const value = $<HTMLSelectElement>("source").value;
+  if (value === "mystery") {
+    source = "mystery";
+    return newMystery();
+  }
+  if (value === "live") {
+    source = "live";
+    setTop([]);
+  } else if (value === "paste") {
+    source = "paste";
+    const box = $<HTMLTextAreaElement>("log");
+    if (!box.value) box.value = formatLog(EXAMPLES[EXAMPLES.length - 1].actions);
+    readPasted();
+  } else {
+    source = "real";
+    setTop(EXAMPLES.find((x) => x.id === value)!.actions);
+  }
+  phase = "start";
+  document.querySelector<HTMLInputElement>('input[name="phase"][value="start"]')!.checked = true;
+  draw(true);
+});
+
+function readPasted(): void {
+  const parsed = parseLog($<HTMLTextAreaElement>("log").value);
+  $("log-errors").textContent = parsed.errors[0] ?? "";
+  setTop(parsed.actions);
+}
+$("log").addEventListener("input", () => {
+  readPasted();
+  draw();
+});
+
+$("roster").append(
+  ...ROSTER.map((p) =>
+    el("label", { "data-id": p.id },
+      el("input", { type: "radio", name: "player", value: p.id, ...(p === candidate ? { checked: "" } : {}) }),
+      el("span", {}, p.name, el("small", {}, p.race), el("b")),
+    ),
+  ),
+);
+$("roster").addEventListener("change", (e) => pickCandidate((e.target as HTMLInputElement).value));
+$("phases").addEventListener("change", (e) => {
+  phase = (e.target as HTMLInputElement).value as Phase;
+  draw();
+});
+$("tape").addEventListener("pointermove", (e) => {
+  const key = (e.target as Element).closest<SVGGElement>("[data-key]")?.dataset.key as RateKey | undefined;
+  if (key && key !== column) {
+    column = key;
+    $("readout").textContent = describeColumn(key, phase, top.features, known.get(candidate.id)!.features, [topName(), candidate.name]);
+  }
+});
+$("tape").addEventListener("pointerleave", () => {
+  column = null;
+  draw();
+});
+
+$("real").append(...EXAMPLES.map((x) => el("option", { value: x.id }, x.player ? `${x.label}, player ${x.player}` : x.label)));
+
+/* ---------- results of the competition ---------- */
+
+let measure: "impurity" | "permutation" = "impurity";
+let all = false;
+
+function featureName(name: string): string {
+  const { race, phase: p, key } = parseName(name);
+  if (race) return `Plays ${race}`;
+  const label = /^hk_\d$/.test(key!) ? `Key ${key!.slice(3)}` : key === "other" ? "Other selections" : key!.startsWith("hk_") ? `Hotkeys ${rowLabel(key!).toLowerCase()}` : `${rowLabel(key!)} selections`;
+  return `${label}, ${PHASE_SPAN[p!]}`;
 }
 
-function addSeconds(seconds: number): void {
-  let t = lastMarker(game.actions);
-  const markers: string[] = [];
-  for (let s = 0; s < seconds; s += 5) markers.push(`t${(t += 5)}`);
-  setActions([...game.actions, ...markers]);
-  ui.explain.textContent = seconds === 5
-    ? `Added ${markers[0]}. It closes the window that was open, so that window now counts its real length.`
-    : `Added a minute of markers, ${markers[0]} to ${markers[markers.length - 1]}. With no action between them, those windows are dropped and the seconds don't count.`;
-}
-
-function wire(): void {
-  ui.game.addEventListener("change", () => {
-    const ex = EXAMPLES.find((e) => e.id === ui.game.value);
-    if (!ex) {
-      game = { ...game, example: null };
-      render();
-      return;
-    }
-    history.push(game.actions);
-    game = { actions: [...ex.actions], race: ex.race, example: ex };
-    ui.log.value = formatLog(ex.actions);
-    ui.errors.textContent = "";
-    render(describeGame(game, derive(game)));
-  });
-
-  ui.race.addEventListener("change", () => {
-    game = { ...game, race: ui.race.value as Race };
-    render();
-  });
-
-  let pending = 0;
-  ui.log.addEventListener("input", () => {
-    window.clearTimeout(pending);
-    pending = window.setTimeout(() => {
-      const parsed = parseLog(ui.log.value);
-      history.push(game.actions);
-      game = { actions: parsed.actions, race: parsed.race ?? game.race, example: null };
-      ui.errors.textContent = parsed.errors.join(" ");
-      render();
-    }, 250);
-  });
-
-  document.querySelectorAll<HTMLButtonElement>("[data-add]").forEach((b) =>
-    b.addEventListener("click", () => addAction(b.dataset.add!)),
-  );
-  document.querySelectorAll<HTMLButtonElement>("[data-time]").forEach((b) =>
-    b.addEventListener("click", () => addSeconds(Number(b.dataset.time))),
-  );
-  $("add-hotkey").addEventListener("click", () => {
-    const slot = ($("hk-slot") as HTMLSelectElement).value;
-    const action = ($("hk-action") as HTMLSelectElement).value;
-    addAction(`hotkey${slot}${action}`);
-  });
-  $("undo").addEventListener("click", () => {
-    const previous = history.pop();
-    if (!previous) {
-      ui.explain.textContent = "Nothing to undo.";
-      return;
-    }
-    game = { ...game, actions: previous, example: null };
-    ui.log.value = formatLog(previous);
-    render();
-  });
-  $("clear").addEventListener("click", () => setActions([], "Cleared. Add actions and markers with the buttons, or paste a line."));
-
-  $("detail-jump").addEventListener("click", () => {
-    if (!selected) return;
-    renderImportanceChart();
-    const target = ui.impChart.querySelector<HTMLElement>(`[data-feature="${selected}"]`);
-    $("importance").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    target?.focus({ preventScroll: true });
-  });
-
-  document.querySelectorAll<HTMLInputElement>('input[name="measure"]').forEach((r) =>
-    r.addEventListener("change", () => {
-      importance.measure = r.value as Measure;
-      renderImportanceChart();
-      ui.impSummary.textContent = summarize(importance.measure);
+function drawImportance(): void {
+  const items = measure === "impurity" ? Object.entries(IMPURITY) : Object.entries(PERMUTATION).map(([n, p]) => [n, p.mean] as [string, number]);
+  const max = items[0][1];
+  $("importance").replaceChildren(
+    ...items.slice(0, all ? 48 : 10).map(([name, v]) => {
+      const li = el("li", {}, el("span", {}, featureName(name)), el("b", {}, measure === "impurity" ? pct(v) : `${(v * 100).toFixed(1)} pts`));
+      li.style.setProperty("--share", `${Math.max(0, (v / max) * 100)}%`);
+      return li;
     }),
   );
-  ui.impOrder.addEventListener("change", () => {
-    importance.order = ui.impOrder.value as Order;
-    renderImportanceChart();
-  });
-  ui.impAll.addEventListener("change", () => {
-    importance.showAll = ui.impAll.checked;
-    renderImportanceChart();
-  });
-
-  ui.modelSort.addEventListener("change", () => {
-    models.sort = ui.modelSort.value as ModelSort;
-    renderModelChart();
-  });
-  ui.modelCv.addEventListener("change", () => {
-    models.showCv = ui.modelCv.checked;
-    renderModelChart();
-  });
 }
+$("measures").addEventListener("change", (e) => {
+  measure = (e.target as HTMLInputElement).value as typeof measure;
+  drawImportance();
+});
+$("more").addEventListener("click", () => {
+  all = !all;
+  $("more").textContent = all ? "Show the first 10" : "Show all 48";
+  $("more").setAttribute("aria-expanded", String(all));
+  drawImportance();
+});
 
-fillGameSelect();
-wire();
-ui.log.value = formatLog(game.actions);
-render();
-renderImportanceChart();
-ui.impSummary.textContent = summarize(importance.measure);
-renderModelChart();
-ui.modelExplain.textContent = describeModel(models.selected);
+$("models").append(
+  ...[...MODELS].sort((a, b) => b.test - a.test).map((m) =>
+    el("tr", {}, el("th", { scope: "row" }, m.name), el("td", { class: "big" }, pct(m.test)), el("td", {}, m.cv === undefined ? "none" : pct(m.cv))),
+  ),
+);
+
+buildPad();
+drawImportance();
+newMystery();
+const resized = new ResizeObserver(() => draw());
+resized.observe($("sig-a"));
+resized.observe($("tape"));
+document.fonts.ready.then(() => draw());

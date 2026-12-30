@@ -3,215 +3,102 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>StarCraft II player identification</title>
+    <title>Who's playing? StarCraft II players by their keys</title>
     <meta
       name="description"
-      content="A school data mining competition: guess which of 200 StarCraft II players played a game, only from their keystrokes. See how a game becomes 48 numbers, and what the models got."
+      content="Six StarCraft II players, one unknown game. Compare the keystrokes and name the player, or press your own keys and see who you play like."
     />
-    <meta name="theme-color" content="#0D161C" />
+    <meta name="theme-color" content="#24060F" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   </head>
   <body>
-    <header class="wrap site-header">
-      <h1>StarCraft II player identification</h1>
-      <p class="sub">
-        A data mining competition at INSA Lyon, in 2025: find which of 200 players played a game, only from their keystrokes.
-        Our best model, a random forest, got 94.4% of the held-out games right.
-        <a class="gh" href="https://github.com/swan-maillard/INSA-5A-DataMining">Code on GitHub</a>
-      </p>
-    </header>
-
     <main>
-      <section class="wrap" aria-labelledby="lab-title">
-        <div class="section-head">
-          <h2 id="lab-title"><span class="num">1</span>From keystrokes to 48 numbers</h2>
-          <p class="intro">Pick a game or edit the log. The numbers are computed with the same code as our notebook.</p>
-        </div>
-
-        <div class="lab-grid">
-          <div class="card visual">
-            <div class="controls">
-              <div class="field">
-                <label for="game">Game</label>
-                <select id="game"></select>
-              </div>
-              <div class="field">
-                <label for="race">Race</label>
-                <select id="race">
-                  <option>Protoss</option>
-                  <option>Terran</option>
-                  <option>Zerg</option>
-                </select>
-              </div>
-            </div>
-            <p class="source" id="source"></p>
-
-            <div class="field">
-              <label for="log">Action log</label>
-              <textarea id="log" rows="3" spellcheck="false" autocomplete="off" aria-describedby="log-help log-errors"></textarea>
-              <p class="help" id="log-help">
-                <code>s</code> is a selection, <code>Base</code> the main building, <code>hotkey32</code> is slot 3, action 2
-                (0 created, 1 updated, 2 used), and <code>t5</code> means 5 seconds of game time have passed.
-              </p>
-              <p class="errors" id="log-errors" aria-live="polite"></p>
-            </div>
-
-            <div class="adders" role="group" aria-label="Add to the end of the log">
-              <button type="button" data-add="s">+ s</button>
-              <button type="button" data-add="Base">+ Base</button>
-              <button type="button" data-add="sMineral">+ sMineral</button>
-              <span class="hotkey-adder">
-                <label class="visually-hidden" for="hk-slot">Hotkey slot</label>
-                <select id="hk-slot">
-                  <option>0</option><option>1</option><option>2</option><option selected>3</option><option>4</option>
-                  <option>5</option><option>6</option><option>7</option><option>8</option><option>9</option>
-                </select>
-                <label class="visually-hidden" for="hk-action">Hotkey action</label>
-                <select id="hk-action">
-                  <option value="0">created</option>
-                  <option value="1">updated</option>
-                  <option value="2" selected>used</option>
-                </select>
-                <button type="button" id="add-hotkey">+ hotkey</button>
-              </span>
-              <button type="button" data-time="5">+ 5 s</button>
-              <button type="button" data-time="60">+ 1 min</button>
-              <button type="button" id="undo">Undo</button>
-              <button type="button" id="clear">Clear</button>
-            </div>
-
-            <h3>Time windows</h3>
-            <p class="help">Each time marker closes a window. A window counts for at least 1 second.</p>
-            <div id="windows"></div>
-
-            <h3>Three phases</h3>
-            <div id="phase-bar" class="phase-bar" role="img"></div>
-            <ul class="phase-legend" id="phase-legend"></ul>
-
-            <h3>The 48 features</h3>
-            <p class="help">
-              Each count is divided by the seconds of its phase. Click a cell to see the calculation.
-            </p>
-            <div class="race-row" id="race-cells" role="group" aria-label="Race columns"></div>
-            <table class="rates" id="rates">
-              <caption class="visually-hidden">45 rates: 15 per phase</caption>
-            </table>
-
-            <details class="full-game" id="full-game" hidden>
-              <summary>Compare with the whole game</summary>
-              <p class="help">
-                The notebook also printed the features of this game on its full log, which isn't public.
-                pandas only showed the first and last columns, so there are 16 of the 45 rates.
-              </p>
-              <div class="scroll-x"><table class="compare"></table></div>
-            </details>
-          </div>
-
-          <aside class="card panel" aria-labelledby="panel-title">
-            <h3 id="panel-title">Explanation</h3>
-            <p id="explain" class="explain" aria-live="polite"></p>
-            <div id="detail" class="detail" hidden>
-              <p class="detail-name"><code id="detail-name"></code></p>
-              <p id="detail-ranks" class="detail-ranks"></p>
-              <button type="button" id="detail-jump" class="link-button">Show it in the importance chart</button>
-            </div>
-          </aside>
-        </div>
-      </section>
-
-      <section class="wrap" id="importance" aria-labelledby="imp-title">
-        <div class="section-head">
-          <h2 id="imp-title"><span class="num">2</span>Which features the forest uses</h2>
-          <p class="intro">
-            Two ways to measure it, on the random forest v1. The notebook only kept the plots, so I read the values back
-            from them (about ±0.0001).
+      <header>
+        <h1>Who's playing?</h1>
+        <div class="intro">
+          <p id="intro">Six invented StarCraft II players, one unknown game. Name the player from the keys alone.</p>
+          <p class="links">
+            <a href="https://github.com/swan-maillard/INSA-5A-DataMining">Code</a>
+            <a href="https://swan-maillard.github.io/">Portfolio</a>
           </p>
         </div>
-        <div class="chart-grid">
-          <div class="card">
-            <div class="controls">
-              <fieldset class="segmented">
-                <legend>Measure</legend>
-                <label><input type="radio" name="measure" value="impurity" checked /> Impurity decrease</label>
-                <label><input type="radio" name="measure" value="permutation" /> Permutation</label>
-              </fieldset>
-              <div class="field">
-                <label for="imp-order">Order</label>
-                <select id="imp-order">
-                  <option value="rank">Most important first</option>
-                  <option value="phase">Grouped by phase</option>
-                </select>
-              </div>
-              <label class="check"><input type="checkbox" id="imp-all" /> Show all 48</label>
-            </div>
-            <div id="imp-chart" class="imp-chart"></div>
+      </header>
+
+      <section class="board" aria-label="Compare two games">
+        <div class="side side-a">
+          <div class="who">
+            <h2 id="name-a">Unknown</h2>
+            <p id="sub-a"></p>
           </div>
-          <div class="card panel">
-            <h3>How to read it</h3>
-            <p id="imp-summary" aria-live="polite"></p>
-            <p class="help">
-              <b>Impurity decrease</b>: how much the splits on a feature clean up the trees. The 48 values add up to 1.
-              <b>Permutation</b>: how much the accuracy drops when only this column is shuffled, averaged over 30 shuffles.
-              The line shows the spread.
-            </p>
+          <svg class="sig" id="sig-a" role="img"></svg>
+        </div>
+        <div class="axis" aria-hidden="true"><span>0 s</span><span>First minute</span><span>60 s</span></div>
+        <div class="side side-b">
+          <svg class="sig" id="sig-b" role="img"></svg>
+          <div class="who">
+            <h2 id="name-b"></h2>
+            <p id="sub-b"></p>
           </div>
         </div>
       </section>
 
-      <section class="wrap" id="models" aria-labelledby="models-title">
-        <div class="section-head">
-          <h2 id="models-title"><span class="num">3</span>Seven models, same split</h2>
-          <p class="intro">
-            All trained on 80% of the 3,052 training games and tested on the same other 20%, as printed in the notebooks.
-            The axis starts at 85%.
-          </p>
+      <aside class="call" aria-label="Your answer">
+        <div class="field">
+          <label for="source">Top game</label>
+          <select id="source">
+            <option value="mystery">Unknown player</option>
+            <option value="live">Your own keys</option>
+            <option value="paste">A log you paste</option>
+            <optgroup label="Real openings from the class dataset" id="real"></optgroup>
+          </select>
         </div>
-        <div class="chart-grid">
-          <div class="card">
-            <div class="controls">
-              <div class="field">
-                <label for="model-sort">Sort by</label>
-                <select id="model-sort">
-                  <option value="test">Held-out accuracy</option>
-                  <option value="cv">Cross-validation accuracy</option>
-                </select>
-              </div>
-              <label class="check"><input type="checkbox" id="model-cv" /> Show cross-validation</label>
-            </div>
-            <div id="model-chart" class="model-chart"></div>
-            <p class="legend" aria-hidden="true">
-              <span class="key test"></span> held-out accuracy
-              <span class="key cv"></span> best cross-validation score
-            </p>
-          </div>
-          <div class="card panel">
-            <h3>Selected model</h3>
-            <p id="model-explain" aria-live="polite"></p>
-          </div>
+        <div class="paste" id="paste" hidden>
+          <label for="log">Action log</label>
+          <textarea id="log" rows="4" spellcheck="false" autocomplete="off" aria-describedby="log-errors"></textarea>
+          <p id="log-errors" class="errors" aria-live="polite"></p>
         </div>
-      </section>
+        <div class="pad" id="pad" hidden></div>
+        <fieldset class="roster" id="roster">
+          <legend>Compare with</legend>
+        </fieldset>
+        <button type="button" class="main" id="main"></button>
+        <p class="verdict" id="verdict" aria-live="polite"></p>
+        <p class="tally" id="tally"></p>
+      </aside>
 
-      <section class="wrap prose" aria-labelledby="about-title">
-        <h2 id="about-title">About the data</h2>
-        <p>
-          StarCraft II is a real-time strategy game. Good players use hotkeys a lot: they bind groups of units or buildings to the
-          keys 0 to 9 and switch between them dozens of times per minute. We had 3,052 games from 200 players, each one written as
-          a single line of tokens, from a few tokens to more than 10,000.
-        </p>
-        <p>
-          A model needs the same columns for every game, so we cut each game at 25 minutes and split it in three phases: start
-          (first minute), early (up to 6 minutes) and mid (up to 25). In each phase we count, per second, the presses of each hotkey
-          slot, the hotkeys created and used, and the selections. That's 15 rates for 3 phases, plus 3 columns for the race.
-        </p>
-        <p>
-          The real games were on Kaggle, behind the class competition, so they aren't here. The logs you can load above are the
-          only parts our notebooks printed: the first seconds of ten games, and the example from the competition page. It's
-          already enough to see a habit: training games 0, 2 and 4 are all player 53, and all three create hotkey 3 in the
-          first seconds.
-        </p>
+      <section class="tape" aria-label="Actions per second">
+        <fieldset class="phases" id="phases">
+          <legend>Actions per second</legend>
+          <label><input type="radio" name="phase" value="start" checked /><span>First minute</span></label>
+          <label><input type="radio" name="phase" value="early" /><span>1 to 6 min</span></label>
+          <label><input type="radio" name="phase" value="mid" /><span>6 to 25 min</span></label>
+        </fieldset>
+        <svg id="tape" role="img"></svg>
+        <p class="readout" id="readout"></p>
       </section>
     </main>
 
+    <section class="results" aria-label="Results from the class competition">
+      <div>
+        <h2>What gives a player away</h2>
+        <fieldset class="phases" id="measures">
+          <legend class="sr-only">Measure</legend>
+          <label><input type="radio" name="measure" value="impurity" checked /><span>Weight in the forest</span></label>
+          <label><input type="radio" name="measure" value="permutation" /><span>Accuracy lost without it</span></label>
+        </fieldset>
+        <ol class="bars" id="importance"></ol>
+        <button type="button" class="more" id="more" aria-expanded="false">Show all 48</button>
+      </div>
+      <div>
+        <h2>Seven models, 200 real players</h2>
+        <table class="standings">
+          <thead>
+            <tr><th scope="col">Model</th><th scope="col">Right on unseen games</th><th scope="col">Cross-validation</th></tr>
+          </thead>
+          <tbody id="models"></tbody>
+        </table>
+      </div>
+    </section>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

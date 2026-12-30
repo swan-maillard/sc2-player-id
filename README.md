@@ -1,6 +1,6 @@
 # StarCraft II player identification
 
-A one-page explainer for a class competition we did at INSA Lyon: given only the keystrokes of one StarCraft II game, say which of 200 players played it. The page takes a game's action log, splits it into time windows and phases, and turns it into the same 48 numbers our models were trained on, with the same code as our notebook, rewritten in TypeScript. Next to it are the real results: which features the random forest leaned on, and how seven models compared.
+From a class competition at INSA Lyon: given only the keystrokes of one StarCraft II game, say which of 200 players played it. Here you do it by hand. An unknown game is on top, one of six players below, each drawn as a line that jumps from key to key during the first minute. Name the player, or press your own keys for a minute and see who you play like.
 
 Live page: https://swan-maillard.github.io/sc2-player-id/
 
@@ -12,14 +12,14 @@ Our best model, a random forest on these 48 features, named the right player for
 
 ## What this demo shows
 
-- The action log of a game (real first seconds of ten games, or one you build), cut into the windows between time markers.
-- The three phases (first minute, 1 to 6 minutes, 6 to 25 minutes) and how many seconds each one counts.
-- The 45 rates plus the three race columns. Pick a cell and the panel shows the count, the seconds and where the feature ranks in both importance measures.
-- The feature importances of the rf v1 forest, sortable and groupable by phase, and the held-out accuracy of the seven models, with their cross-validation scores.
+- Two games side by side: the first minute as a line over the ten hotkeys, then the 15 rates of each phase (first minute, 1 to 6 minutes, 6 to 25 minutes), computed with the notebook's feature code rewritten in TypeScript.
+- A model's answer, shown after yours. It compares the game with each player's average over the 45 rates, weighted by the importances of our random forest. The race is left out, it would give too much away.
+- Your own keys, a log you paste, or the real openings the notebooks printed.
+- The real results: the importances of the rf v1 forest and the seven models' scores on 200 real players.
 
 ## Differences with the school version
 
-- The dataset was on Kaggle behind the class competition and isn't public, so there's no real full game here and no model is trained in the browser. The only real logs are the first 8 to 13 tokens of the games the notebooks printed, plus the example on the competition's data page.
+- The dataset was on Kaggle behind the class competition and isn't public, so the six players and their games are invented (`src/roster.ts`), in the competition's format, and the forest itself doesn't run here. `src/match.ts` is a much simpler stand-in. The only real logs are the first 8 to 13 tokens of the games the notebooks printed, plus the example on the competition's data page.
 - The notebook kept the importance plots but not the numbers, so `scripts/importance_from_plots.py` reads the bars back from the PNGs in the notebook. They're good to about ±0.0001.
 - Model accuracies are copied from the notebooks' printed output.
 
@@ -31,4 +31,4 @@ npm run dev
 npm test
 ```
 
-The tests check that the TypeScript gives the same windows and the same 45 rates as the notebook's own Python on the same inputs. To regenerate the reference values, point `scripts/notebook_reference.py` at `ml/notebook-rf-v1.ipynb` from the project repo: it runs the notebook's functions unchanged.
+The tests also check that the stand-in names the right invented player on games it hasn't seen. They check that the TypeScript gives the same windows and the same 45 rates as the notebook's own Python on the same inputs. To regenerate the reference values, point `scripts/notebook_reference.py` at `ml/notebook-rf-v1.ipynb` from the project repo: it runs the notebook's functions unchanged.
