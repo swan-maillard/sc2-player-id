@@ -3,101 +3,130 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Who's playing? StarCraft II players by their keys</title>
+    <title>Player ID: recognise StarCraft II players by their keyboard</title>
     <meta
       name="description"
-      content="Six StarCraft II players, one unknown game. Compare the keystrokes and name the player, or press your own keys and see who you play like."
+      content="Compare the keyboard habits in an unknown StarCraft II game with six players, and name the one who played it."
     />
-    <meta name="theme-color" content="#24060F" />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Who's playing?</h1>
-        <div class="intro">
-          <p id="intro">Six invented StarCraft II players, one unknown game. Name the player from the keys alone.</p>
-          <p class="links">
-            <a href="https://github.com/swan-maillard/INSA-5A-DataMining" target="_blank" rel="noopener">Code</a>
-          </p>
-        </div>
-      </header>
+    <header class="site">
+      <div class="wrap">
+        <span class="brand">Player ID</span>
+        <nav aria-label="Mode">
+          <button type="button" data-mode="quiz" aria-current="page">Unknown game</button>
+          <button type="button" data-mode="own">Your keys</button>
+        </nav>
+        <a href="https://github.com/swan-maillard/INSA-5A-DataMining" target="_blank" rel="noopener">Code</a>
+      </div>
+    </header>
 
-      <section class="board" aria-label="Compare two games">
-        <div class="side side-a">
-          <div class="who">
-            <h2 id="name-a">Unknown</h2>
-            <p id="sub-a"></p>
+    <main class="wrap">
+      <div class="title">
+        <h1 id="title"></h1>
+        <p id="intro"></p>
+      </div>
+
+      <div class="layout">
+        <div class="picker">
+          <section class="own" id="own" aria-label="Your game" hidden>
+            <div class="pad" id="pad"></div>
+            <p class="hint" id="hint"></p>
+            <button type="button" class="primary" id="record"></button>
+            <details id="log-box">
+              <summary>Use a game log instead</summary>
+              <label for="sample">Real opening</label>
+              <select id="sample"></select>
+              <label for="log">Actions</label>
+              <textarea id="log" rows="4" spellcheck="false" autocomplete="off" aria-describedby="log-errors"></textarea>
+              <p id="log-errors" class="error" aria-live="polite"></p>
+            </details>
+          </section>
+
+          <table class="players">
+            <caption class="sr-only">Choose the player to compare with</caption>
+            <thead>
+              <tr><th scope="col">Player</th><th scope="col">Race</th><th scope="col" class="num"><span class="after">Similarity</span></th></tr>
+            </thead>
+            <tbody id="players"></tbody>
+          </table>
+
+          <div class="answer">
+            <button type="button" class="primary" data-answer>Confirm answer</button>
+            <div class="result" id="result" aria-live="polite"></div>
           </div>
-          <svg class="sig" id="sig-a" role="img"></svg>
         </div>
-        <div class="axis" aria-hidden="true"><span>0 s</span><span>First minute</span><span>60 s</span></div>
-        <div class="side side-b">
-          <svg class="sig" id="sig-b" role="img"></svg>
-          <div class="who">
-            <h2 id="name-b"></h2>
-            <p id="sub-b"></p>
+
+        <div class="charts">
+          <section aria-labelledby="rates-title">
+            <div class="head">
+              <h2 id="rates-title">Actions per minute</h2>
+              <fieldset class="periods" id="phases">
+                <legend class="sr-only">Period of the game</legend>
+                <label><input type="radio" name="phase" value="start" checked /><span>First minute</span></label>
+                <label><input type="radio" name="phase" value="early" /><span>1 to 6 min</span></label>
+                <label><input type="radio" name="phase" value="mid" /><span>6 to 25 min</span></label>
+              </fieldset>
+            </div>
+            <ul class="legend">
+              <li><i class="a"></i><span data-name="a"></span></li>
+              <li><i class="b"></i><span data-name="b"></span></li>
+            </ul>
+            <div class="plot">
+              <svg id="rates" role="img"></svg>
+              <div class="tip" id="tip" hidden></div>
+            </div>
+            <p class="note">A control group is a set of units saved on a number key, 1 to 0.</p>
+            <details>
+              <summary>Show the numbers</summary>
+              <table class="numbers">
+                <thead><tr><th scope="col">Per minute</th><th scope="col" class="num" data-name="a"></th><th scope="col" class="num" data-name="b"></th></tr></thead>
+                <tbody id="numbers"></tbody>
+              </table>
+            </details>
+          </section>
+
+          <section aria-labelledby="line-title">
+            <h2 id="line-title">Keys pressed in the first minute</h2>
+            <ul class="legend">
+              <li><i class="a"></i><span data-name="a"></span></li>
+              <li><i class="b"></i><span data-name="b"></span></li>
+              <li><i class="ring"></i>Group set</li>
+            </ul>
+            <svg id="timeline" role="img"></svg>
+          </section>
+        </div>
+      </div>
+
+      <section class="project" aria-labelledby="project-title">
+        <h2 id="project-title">Results on real games</h2>
+        <p>The class project behind this page identified 200 real players from 48 measurements per game.</p>
+        <div class="cols">
+          <table>
+            <thead><tr><th scope="col">Model</th><th scope="col" class="num">Correct player</th></tr></thead>
+            <tbody id="models"></tbody>
+          </table>
+          <div>
+            <table>
+              <thead><tr><th scope="col">Most useful measurements</th><th scope="col" class="num">Weight</th></tr></thead>
+              <tbody id="importance"></tbody>
+            </table>
+            <button type="button" class="link" id="more" aria-expanded="false">Show all 48</button>
           </div>
         </div>
-      </section>
-
-      <aside class="call" aria-label="Your answer">
-        <div class="field">
-          <label for="source">Top game</label>
-          <select id="source">
-            <option value="mystery">Unknown player</option>
-            <option value="live">Your own keys</option>
-            <option value="paste">A log you paste</option>
-            <optgroup label="Real openings from the class dataset" id="real"></optgroup>
-          </select>
-        </div>
-        <div class="paste" id="paste" hidden>
-          <label for="log">Action log</label>
-          <textarea id="log" rows="4" spellcheck="false" autocomplete="off" aria-describedby="log-errors"></textarea>
-          <p id="log-errors" class="errors" aria-live="polite"></p>
-        </div>
-        <div class="pad" id="pad" hidden></div>
-        <fieldset class="roster" id="roster">
-          <legend>Compare with</legend>
-        </fieldset>
-        <button type="button" class="main" id="main"></button>
-        <p class="verdict" id="verdict" aria-live="polite"></p>
-        <p class="tally" id="tally"></p>
-      </aside>
-
-      <section class="tape" aria-label="Actions per second">
-        <fieldset class="phases" id="phases">
-          <legend>Actions per second</legend>
-          <label><input type="radio" name="phase" value="start" checked /><span>First minute</span></label>
-          <label><input type="radio" name="phase" value="early" /><span>1 to 6 min</span></label>
-          <label><input type="radio" name="phase" value="mid" /><span>6 to 25 min</span></label>
-        </fieldset>
-        <svg id="tape" role="img"></svg>
-        <p class="readout" id="readout"></p>
       </section>
     </main>
 
-    <section class="results" aria-label="Results from the class competition">
-      <div>
-        <h2>What gives a player away</h2>
-        <fieldset class="phases" id="measures">
-          <legend class="sr-only">Measure</legend>
-          <label><input type="radio" name="measure" value="impurity" checked /><span>Weight in the forest</span></label>
-          <label><input type="radio" name="measure" value="permutation" /><span>Accuracy lost without it</span></label>
-        </fieldset>
-        <ol class="bars" id="importance"></ol>
-        <button type="button" class="more" id="more" aria-expanded="false">Show all 48</button>
+    <div class="bar" id="bar">
+      <div class="wrap">
+        <label class="sr-only" for="quick">Compare with</label>
+        <select id="quick"></select>
+        <strong id="bar-result" aria-hidden="true"></strong>
+        <button type="button" class="primary" data-answer>Confirm answer</button>
       </div>
-      <div>
-        <h2>Seven models, 200 real players</h2>
-        <table class="standings">
-          <thead>
-            <tr><th scope="col">Model</th><th scope="col">Right on unseen games</th><th scope="col">Cross-validation</th></tr>
-          </thead>
-          <tbody id="models"></tbody>
-        </table>
-      </div>
-    </section>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

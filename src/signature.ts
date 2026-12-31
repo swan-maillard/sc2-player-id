@@ -1,4 +1,4 @@
-// The first minute of a game as one line that jumps from key to key.
+// The actions of the first minute, each with its time.
 
 import { actionKind, chunkifyActions, hotkeySlot } from "./features";
 
@@ -31,30 +31,4 @@ export function strokes(actions: string[], now?: number): Stroke[] {
     });
   }
   return out;
-}
-
-export function signatureSvg(marks: Stroke[], width: number, height: number, opts: { left: number; keySize: number }): string {
-  const { left, keySize } = opts;
-  const foot = 20;
-  const row = (height - foot) / KEYS.length;
-  const X = (t: number) => left + (t / SPAN) * (width - left - 4);
-  const Y = (slot: number) => (KEYS.indexOf(slot) + 0.5) * row;
-  const f = (n: number) => n.toFixed(1);
-
-  let s = "";
-  const pressed = new Set(marks.filter((m) => m.slot >= 0).map((m) => m.slot));
-  for (const k of KEYS) {
-    const y = Y(k);
-    s += `<path class="row" d="M${left} ${f(y)}H${width}"/>`;
-    s += `<text class="key${pressed.has(k) ? " on" : ""}" x="0" y="${f(y + keySize * 0.36)}" font-size="${keySize}">${k}</text>`;
-  }
-  const keys = marks.filter((m) => m.slot >= 0);
-  s += `<path class="line" d="${keys.map((m, i) => `${i ? "L" : "M"}${f(X(m.t))} ${f(Y(m.slot))}`).join("")}"/>`;
-  for (const m of marks) {
-    const x = X(m.t);
-    if (m.kind === "bound") s += `<rect class="bound" x="${f(x - 6)}" y="${f(Y(m.slot) - 6)}" width="12" height="12"/>`;
-    if (m.kind === "select") s += `<path class="tick" d="M${f(x)} ${height}v-8"/>`;
-    if (m.kind === "base") s += `<path class="tick base" d="M${f(x)} ${height}v-16"/>`;
-  }
-  return s;
 }
